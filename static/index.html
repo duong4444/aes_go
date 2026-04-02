@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AES Cipher — Mã hoá / Giải mã AES</title>
+  <meta name="description" content="Công cụ mã hoá và giải mã AES-128/192/256 ECB mode – tự implement, không dùng thư viện crypto." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0c14;
+      --surface: #111827;
+      --surface2: #1a2235;
+      --border: rgba(99,130,255,0.15);
+      --accent: #417141;
+      --accent2: #a7a747;
+      --accent-glow: rgba(218, 192, 23, 0.25);
+      --green: #34d399;
+      --red: #f87171;
+      --text: #e2e8f0;
+      --text-muted: #64748b;
+      --text-dim: #94a3b8;
+      --radius: 10px;
+      --radius-sm: 4px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* ── Background effects ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 20%, rgba(99,130,255,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 80%, rgba(167,139,250,0.06) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ── */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 860px;
+      padding: 48px 24px 64px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .logo-icon {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 0 24px var(--accent-glow);
+    }
+
+    .logo-text {
+      font-size: 1.7rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      color: var(--text-dim);
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+
+    .badge {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      background: rgba(99,130,255,0.12);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.03);
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 16px 20px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: all 0.25s;
+      position: relative;
+    }
+
+    .tab-btn::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 20%; right: 20%;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 2px 2px 0 0;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .tab-btn.active {
+      color: var(--text);
+    }
+
+    .tab-btn.active::after { opacity: 1; }
+
+    .tab-btn:hover:not(.active) { color: var(--text-dim); background: rgba(255,255,255,0.03); }
+
+    .tab-icon { font-size: 1rem; }
+
+    /* ── Panel ── */
+    .panel { display: none; padding: 32px; }
+    .panel.active { display: block; }
+
+    /* ── Form ── */
+    .field { margin-bottom: 20px; }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .label-hint {
+      font-size: 0.75rem;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--text-muted);
+      margin-left: 6px;
+    }
+
+    textarea, input[type="text"], select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      padding: 12px 14px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      appearance: none;
+    }
+
+    textarea { resize: vertical; min-height: 100px; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; line-height: 1.6; }
+
+    textarea:focus, input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    textarea.error, input[type="text"].error { border-color: var(--red); box-shadow: 0 0 0 3px rgba(248,113,113,0.2); }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .char-count {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-align: right;
+    }
+
+    .char-count.warn { color: var(--red); }
+    .char-count.ok { color: var(--green); }
+
+    .key-hint-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 6px;
+    }
+
+    .key-hint {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .key-status { font-size: 0.75rem; font-weight: 500; }
+    .key-status.ok { color: var(--green); }
+    .key-status.warn { color: var(--red); }
+
+    /* ── Buttons ── */
+    .btn-row { display: flex; gap: 12px; margin-top: 8px; }
+
+    .btn {
+      flex: 1;
+      padding: 13px 20px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(99,130,255,0.35);
+    }
+
+    .btn-primary:hover { filter: brightness(1.12); box-shadow: 0 6px 22px rgba(99,130,255,0.5); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); filter: brightness(0.95); }
+
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover { border-color: var(--accent); color: var(--text); background: rgba(99,130,255,0.08); }
+
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; filter: none !important; }
+
+    /* Spinner */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .btn.loading .spinner { display: block; }
+    .btn.loading .btn-label { display: none; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result box ── */
+    .result-box {
+      display: none;
+      margin-top: 24px;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+
+    .result-box.visible {
+      opacity: 1; transform: translateY(0); pointer-events: auto;
+    }
+
+    .result-box.success { border-color: rgba(52,211,153,0.3); }
+    .result-box.failure { border-color: rgba(248,113,113,0.3); }
+
+    .result-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(0,0,0,0.2);
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .result-status-ok { color: var(--green); display: flex; align-items: center; gap: 6px; font-weight: 600; }
+    .result-status-err { color: var(--red); display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+    .copy-btn {
+      background: rgba(99,130,255,0.12);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 500;
+    }
+
+    .copy-btn:hover { background: rgba(99,130,255,0.22); }
+
+    .result-content {
+      padding: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      color: var(--text);
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+
+    .result-content.error { color: var(--red); font-family: 'Inter', sans-serif; font-size: 0.85rem; }
+
+    .result-meta {
+      padding: 8px 14px;
+      border-top: 1px solid var(--border);
+      display: flex; gap: 20px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .meta-item { display: flex; align-items: center; gap: 5px; }
+    .meta-item span { color: var(--text-dim); font-weight: 500; }
+
+    /* ── Toast ── */
+    .toast-container {
+      position: fixed;
+      top: 20px; right: 20px;
+      z-index: 999;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+
+    .toast {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 0.85rem;
+      color: var(--text);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      display: flex; align-items: center; gap: 10px;
+      animation: slideIn 0.3s ease;
+      max-width: 300px;
+    }
+
+    .toast.success { border-color: rgba(52,211,153,0.4); }
+    .toast.error { border-color: rgba(248,113,113,0.4); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(30px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes slideOut {
+      from { opacity: 1; transform: translateX(0); }
+      to   { opacity: 0; transform: translateX(30px); }
+    }
+
+    /* ── Info strip ── */
+    .info-strip {
+      margin-top: 32px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .info-card .icon { font-size: 1.4rem; margin-bottom: 8px; }
+
+    .info-card h3 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .info-card p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* ── Divider ── */
+    .divider {
+      display: flex; align-items: center; gap: 12px;
+      margin: 20px 0;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .field-row { grid-template-columns: 1fr; }
+      .info-strip { grid-template-columns: 1fr; }
+      .wrapper { padding: 28px 16px 48px; }
+      .panel { padding: 24px 18px; }
+    }
+
+    /* ── Select arrow ── */
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2364748b' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      padding-right: 36px;
+      cursor: pointer;
+    }
+
+    select option { background: var(--surface); }
+
+    /* ── Glowing separator ── */
+    .glow-sep {
+      width: 380px; height: 2px;
+      background: red;
+      border-radius: 2px;
+      margin: 12px auto 0;
+      opacity: 0.6;
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <span class="logo-text">AES Cipher</span>
+    </div>
+    <p>Mã hoá &amp; Giải mã AES-128 / 192 / 256 — ECB Mode</p>
+    <!-- <div class="glow-sep"></div> -->
+    <!-- <span class="badge">Self-implemented · No crypto library</span> -->
+  </header>
+
+  <!-- Main card -->
+  <div class="card">
+    <!-- Tabs -->
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" id="tab-enc" role="tab" aria-selected="true" aria-controls="panel-enc" onclick="switchTab('enc')">
+        <span class="tab-icon"></span> Mã hoá (Encrypt)
+      </button>
+      <button class="tab-btn" id="tab-dec" role="tab" aria-selected="false" aria-controls="panel-dec" onclick="switchTab('dec')">
+        <span class="tab-icon"></span> Giải mã (Decrypt)
+      </button>
+    </div>
+
+    <!-- Encrypt Panel -->
+    <div class="panel active" id="panel-enc" role="tabpanel" aria-labelledby="tab-enc">
+      <div class="field">
+        <label for="enc-plain">Plaintext <span class="label-hint"></span></label>
+        <textarea id="enc-plain" placeholder="Nhập văn bản cần mã hoá..." rows="4" oninput="updateCharCount('enc-plain','enc-char')"></textarea>
+        <div class="char-count" id="enc-char">0 ký tự</div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="enc-mode">AES Mode</label>
+          <select id="enc-mode" onchange="updateKeyHint('enc')">
+            <option value="128">AES-128</option>
+            <option value="192">AES-192</option>
+            <option value="256">AES-256</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="enc-key">Secret Key</label>
+          <input type="text" id="enc-key" placeholder="Nhập key..." oninput="updateKeyStatus('enc')" autocomplete="off" spellcheck="false" />
+          <div class="key-hint-row">
+            <span class="key-hint" id="enc-key-hint">Cần đúng 16 ký tự</span>
+            <span class="key-status" id="enc-key-status"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="enc-btn" onclick="doEncrypt()">
+          <span class="spinner"></span>
+          <span class="btn-label">Mã hoá</span>
+        </button>
+        <button class="btn btn-secondary" onclick="clearPanel('enc')">Xoá</button>
+      </div>
+
+      <div class="result-box" id="enc-result">
+        <div class="result-header">
+          <span id="enc-result-status"></span>
+          <button class="copy-btn" id="enc-copy-btn" onclick="copyResult('enc')">Copy</button>
+        </div>
+        <pre class="result-content" id="enc-result-content"></pre>
+        <div class="result-meta" id="enc-result-meta"></div>
+      </div>
+    </div>
+
+    <!-- Decrypt Panel -->
+    <div class="panel" id="panel-dec" role="tabpanel" aria-labelledby="tab-dec">
+      <div class="field">
+        <label for="dec-cipher">Ciphertext (Hex) <span class="label-hint"></span></label>
+        <textarea id="dec-cipher" placeholder="Nhập chuỗi hex ciphertext..." rows="4" oninput="updateCipherCount()"></textarea>
+        <div class="char-count" id="dec-char">0 ký tự</div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="dec-mode">AES Mode</label>
+          <select id="dec-mode" onchange="updateKeyHint('dec')">
+            <option value="128">AES-128</option>
+            <option value="192">AES-192</option>
+            <option value="256">AES-256</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dec-key">Secret Key</label>
+          <input type="text" id="dec-key" placeholder="Nhập key..." oninput="updateKeyStatus('dec')" autocomplete="off" spellcheck="false" />
+          <div class="key-hint-row">
+            <span class="key-hint" id="dec-key-hint">Cần đúng 16 ký tự</span>
+            <span class="key-status" id="dec-key-status"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="dec-btn" onclick="doDecrypt()">
+          <span class="spinner"></span>
+          <span class="btn-label">Giải mã</span>
+        </button>
+        <button class="btn btn-secondary" onclick="clearPanel('dec')">Xoá</button>
+      </div>
+
+      <div class="result-box" id="dec-result">
+        <div class="result-header">
+          <span id="dec-result-status"></span>
+          <button class="copy-btn" id="dec-copy-btn" onclick="copyResult('dec')">Copy</button>
+        </div>
+        <pre class="result-content" id="dec-result-content"></pre>
+        <div class="result-meta" id="dec-result-meta"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toasts"></div>
+
+<script>
+  // ── Key lengths
+  const KEY_LEN = { '128': 16, '192': 24, '256': 32 };
+
+  // ── Tab switch
+  function switchTab(id) {
+    ['enc','dec'].forEach(t => {
+      document.getElementById('tab-'+t).classList.toggle('active', t === id);
+      document.getElementById('tab-'+t).setAttribute('aria-selected', t === id);
+      document.getElementById('panel-'+t).classList.toggle('active', t === id);
+    });
+  }
+
+  // ── Char count
+  function updateCharCount(inputId, countId) {
+    const el = document.getElementById(inputId);
+    const cnt = document.getElementById(countId);
+    const n = el.value.length;
+    cnt.textContent = n + ' ký tự';
+    const prefix = inputId.startsWith('enc') ? 'enc' : 'dec';
+    if (inputId === 'enc-plain') {
+      cnt.className = 'char-count ' + (n === 0 ? 'warn' : 'ok');
+    }
+  }
+
+  function updateCipherCount() {
+    const el = document.getElementById('dec-cipher');
+    const cnt = document.getElementById('dec-char');
+    const n = el.value.trim().length;
+    cnt.textContent = n + ' ký tự hex';
+    cnt.className = 'char-count ' + (n === 0 ? '' : n % 32 !== 0 ? 'warn' : 'ok');
+  }
+
+  // ── Key hint & status
+  function updateKeyHint(prefix) {
+    const bits = document.getElementById(prefix+'-mode').value;
+    const len = KEY_LEN[bits];
+    document.getElementById(prefix+'-key-hint').textContent = 'Cần đúng ' + len + ' bytes';
+    updateKeyStatus(prefix);
+  }
+
+  function updateKeyStatus(prefix) {
+    const bits = document.getElementById(prefix+'-mode').value;
+    const len = KEY_LEN[bits];
+    const keyEl = document.getElementById(prefix+'-key');
+    const statusEl = document.getElementById(prefix+'-key-status');
+    const actual = new TextEncoder().encode(keyEl.value).length;
+    if (actual === 0) { statusEl.textContent = ''; return; }
+    if (actual === len) {
+      statusEl.textContent = '✓ Hợp lệ';
+      statusEl.className = 'key-status ok';
+      keyEl.classList.remove('error');
+    } else {
+      statusEl.textContent = actual + '/' + len;
+      statusEl.className = 'key-status warn';
+      keyEl.classList.add('error');
+    }
+  }
+
+  // ── Loading state
+  function setLoading(btnId, on) {
+    const btn = document.getElementById(btnId);
+    btn.classList.toggle('loading', on);
+    btn.disabled = on;
+  }
+
+  // ── Show result
+  function showResult(prefix, ok, content, meta, isError) {
+    const box = document.getElementById(prefix+'-result');
+    const statusEl = document.getElementById(prefix+'-result-status');
+    const contentEl = document.getElementById(prefix+'-result-content');
+    const metaEl = document.getElementById(prefix+'-result-meta');
+    const copyBtn = document.getElementById(prefix+'-copy-btn');
+
+    box.style.display = 'block';
+    setTimeout(() => {
+      box.className = 'result-box visible ' + (ok ? 'success' : 'failure');
+    }, 10);
+
+    statusEl.innerHTML = ok
+      ? '<span class="result-status-ok">Thành công</span>'
+      : '<span class="result-status-err">Lỗi</span>';
+    contentEl.textContent = content;
+    contentEl.className = 'result-content' + (isError ? ' error' : '');
+    metaEl.innerHTML = meta || '';
+    copyBtn.style.display = ok ? '' : 'none';
+  }
+
+  // ── Encrypt
+  async function doEncrypt() {
+    const plaintext = document.getElementById('enc-plain').value;
+    const key = document.getElementById('enc-key').value;
+    const bits = document.getElementById('enc-mode').value;
+
+    if (plaintext.length === 0) {
+      showToast('Plaintext không được để trống!', 'error');
+      document.getElementById('enc-plain').focus();
+      return;
+    }
+    const expectedLen = KEY_LEN[bits];
+    const keyBytesLen = new TextEncoder().encode(key).length;
+    if (keyBytesLen !== expectedLen) {
+      showToast(`Key AES-${bits} phải đúng ${expectedLen} bytes! (hiện: ${keyBytesLen})`, 'error');
+      document.getElementById('enc-key').focus();
+      return;
+    }
+
+    setLoading('enc-btn', true);
+    try {
+      const res = await fetch('/api/encrypt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plaintext, key })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showResult('enc', false, data.error, '', true);
+        showToast('Mã hoá thất bại!', 'error');
+      } else {
+        const meta = `
+          <div class="meta-item">Thời gian: <span>${data.duration_fmt}</span></div>
+          <div class="meta-item">Kích thước: <span>${data.ciphertext_hex.length / 2} bytes</span></div>
+          <div class="meta-item">AES-${bits}</div>
+        `;
+        showResult('enc', true, data.ciphertext_hex, meta, false);
+        showToast('Mã hoá thành công!', 'success');
+      }
+    } catch(e) {
+      showResult('enc', false, 'Không thể kết nối đến server.', '', true);
+    } finally {
+      setLoading('enc-btn', false);
+    }
+  }
+
+  // ── Decrypt
+  async function doDecrypt() {
+    const ciphertext_hex = document.getElementById('dec-cipher').value.trim();
+    const key = document.getElementById('dec-key').value;
+    const bits = document.getElementById('dec-mode').value;
+
+    if (!ciphertext_hex) {
+      showToast('Vui lòng nhập ciphertext hex!', 'error'); return;
+    }
+    if (!/^[0-9a-fA-F]+$/.test(ciphertext_hex)) {
+      showToast('Ciphertext hex chứa ký tự không hợp lệ!', 'error'); return;
+    }
+    if (ciphertext_hex.length % 32 !== 0) {
+      showToast('Độ dài hex phải là bội số của 32 (16 bytes × 2)!', 'error'); return;
+    }
+    const expectedLen = KEY_LEN[bits];
+    const keyBytesLen = new TextEncoder().encode(key).length;
+    if (keyBytesLen !== expectedLen) {
+      showToast(`Key AES-${bits} phải đúng ${expectedLen} bytes! (hiện: ${keyBytesLen})`, 'error');
+      document.getElementById('dec-key').focus();
+      return;
+    }
+
+    setLoading('dec-btn', true);
+    try {
+      const res = await fetch('/api/decrypt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ciphertext_hex, key })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showResult('dec', false, data.error, '', true);
+        showToast('Giải mã thất bại!', 'error');
+      } else {
+        const meta = `
+          <div class="meta-item">Thời gian: <span>${data.duration_fmt}</span></div>
+          <div class="meta-item">Độ dài: <span>${data.plaintext.length} ký tự</span></div>
+          <div class="meta-item">AES-${bits}</div>
+        `;
+        showResult('dec', true, data.plaintext, meta, false);
+        showToast('Giải mã thành công!', 'success');
+      }
+    } catch(e) {
+      showResult('dec', false, 'Không thể kết nối đến server.', '', true);
+    } finally {
+      setLoading('dec-btn', false);
+    }
+  }
+
+  // ── Copy
+  async function copyResult(prefix) {
+    const content = document.getElementById(prefix+'-result-content').textContent;
+    try {
+      await navigator.clipboard.writeText(content);
+      showToast('Đã copy vào clipboard!', 'success');
+    } catch {
+      showToast('Không thể copy!', 'error');
+    }
+  }
+
+  // ── Clear
+  function clearPanel(prefix) {
+    if (prefix === 'enc') {
+      document.getElementById('enc-plain').value = '';
+      document.getElementById('enc-key').value = '';
+      document.getElementById('enc-char').textContent = '0 ký tự';
+      document.getElementById('enc-char').className = 'char-count';
+      document.getElementById('enc-key-status').textContent = '';
+      document.getElementById('enc-key').classList.remove('error');
+    } else {
+      document.getElementById('dec-cipher').value = '';
+      document.getElementById('dec-key').value = '';
+      document.getElementById('dec-char').textContent = '0 ký tự hex';
+      document.getElementById('dec-char').className = 'char-count';
+      document.getElementById('dec-key-status').textContent = '';
+      document.getElementById('dec-key').classList.remove('error');
+    }
+    const box = document.getElementById(prefix+'-result');
+    box.className = 'result-box';
+    setTimeout(() => { box.style.display = 'none'; }, 350);
+  }
+
+  // ── Toast
+  function showToast(msg, type) {
+    const container = document.getElementById('toasts');
+    const toast = document.createElement('div');
+    toast.className = 'toast ' + type;
+    toast.innerHTML = (type === 'success' ? '' : '') + ' ' + msg;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.animation = 'slideOut 0.3s ease forwards';
+      setTimeout(() => toast.remove(), 300);
+    }, 2800);
+  }
+
+  // ── Enter key submit
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.ctrlKey) {
+      const encActive = document.getElementById('panel-enc').classList.contains('active');
+      if (encActive) doEncrypt(); else doDecrypt();
+    }
+  });
+</script>
+</body>
+</html>

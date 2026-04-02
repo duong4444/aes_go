@@ -1,0 +1,6 @@
+services:
+  aes-web:
+    image: duong4444/aes-web:latest
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
